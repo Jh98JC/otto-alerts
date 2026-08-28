@@ -1,0 +1,128 @@
+# otto-watch — 클라우드에서 도는 프로젝트의 공통 실행 규약
+#
+# "정해진 시각마다 돌고, 조용히 죽지 않는다"를 이 한 곳이 소유합니다.
+# 프로젝트는 자기 저장소에 10줄짜리 파일 하나만 둡니다 (README 참고).
+#
+# **여기 붙는 값이 하나 있습니다 — 실패하면 알림이 옵니다.**
+# 클라우드에서 도는 것의 가장 위험한 고장은 죽는 게 아니라 조용히 안 도는 것입니다.
+# 프로젝트마다 워크플로를 따로 짜면 이 안전장치를 매번 다시 만들어야 하고,
+# 대개는 안 만듭니다.
+#
+# cron 은 여기 못 둡니다 — 재사용 워크플로에는 schedule 이 안 먹습니다.
+# 간격은 프로젝트마다 다른 값이기도 해서, 부르는 쪽에 둡니다.
+
+name: otto-watch
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: 알림에 붙을 프로젝트 이름
+        required: true
+        type: string
+      run:
+        description: 실제로 돌릴 명령 (예 "python watch.py")
+        required: true
+        type: string
+      runtime:
+        description: python | node | none
+        required: false
+        type: string
+        default: python
+      version:
+        description: 런타임 버전. 비우면 python 3.12 / node 20.
+        required: false
+        type: string
+        default: ""
+      install:
+        description: >
+          의존성 설치 명령. 비우면 알아서 합니다 —
+          requirements.txt 가 있으면 pip install -r, package-lock.json 이 있으면 npm ci.
+        required: false
+        type: string
+        default: ""
+      timeout_minutes:
+        description: 이만큼 넘으면 끊습니다. 매달린 채로 도는 것을 막습니다.
+        required: false
+        type: number
+        default: 10
+      notify_on_failure:
+        description: 실패했을 때 폰으로 알릴지. 끄지 마세요 — 이게 이 워크플로의 값입니다.
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      ingest_secret:
+        description: ingest 비밀. 저장소 Secrets 의 OTTO_INGEST_SECRET 을 넘기세요.
+        required: true
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 공통 부품을 쓰기 위해 otto-alerts 를 옆에 받아둡니다.
+      # 이 워크플로가 그 저장소 것이어도, 부르는 쪽 저장소가 checkout 되기 때문에
+      # 액션 파일은 따로 가져와야 합니다.
+      - uses: actions/checkout@v4
+        with:
+          repository: Jh98JC/otto-alerts
+          path: .otto
+
+      - if: inputs.runtime == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.version != '' && inputs.version || '3.12' }}
+
+      - if: inputs.runtime == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.version != '' && inputs.version || '20' }}
+
+      - name: 의존성
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.install }}" ]; then
+            ${{ inputs.install }}
+          elif [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          elif [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          else
+            echo "설치할 것이 없습니다."
+          fi
+
+      - name: 실행
+        id: run
+        shell: bash
+        env:
+          # 프로젝트 코드가 알림을 직접 보낼 때 쓰는 값입니다.
+          # 감시 도중에 찾은 것을 그때그때 알리려면 이 길이 필요합니다 —
+          # 아래 실패 알림은 '안 돌았다'만 알려줍니다.
+          OTTO_INGEST_URL: https://eszatvknlmwedndzkrjs.supabase.co/functions/v1/ingest
+          OTTO_INGEST_SECRET: ${{ secrets.ingest_secret }}
+        run: ${{ inputs.run }}
+
+      # 실패했을 때만. 성공한 것을 매번 알리면 곧 알림을 꺼버리게 됩니다.
+      #
+      # key 에 실행 번호를 넣습니다 — 실패는 "같은 상황"이 아니라 매번 새 사건이라
+      # 두 번째 실패도 알아야 합니다.
+      - name: 실패 알림
+        if: failure() && inputs.notify_on_failure
+        uses: ./.otto/notify
+        with:
+          secret: ${{ secrets.ingest_secret }}
+          project: ${{ inputs.project }}
+          level: error
+          key: watch-fail-${{ github.repository }}-${{ github.run_id }}
+          title: ${{ inputs.project }} 가 실패했습니다
+          body: |
+            ${{ inputs.run }} 이(가) 실패했습니다.
+            저장소: ${{ github.repository }}
+          action: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
