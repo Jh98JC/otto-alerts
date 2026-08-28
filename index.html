@@ -35,6 +35,11 @@
     }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+/* 감춘 것은 감춰야 합니다. 아래에서 #login 에 display:grid 를 주는데,
+   그게 브라우저 기본값인 [hidden]{display:none} 보다 세서 로그인 카드가
+   로그인한 뒤에도 남아 있었습니다(2026-08-28). */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--page); color: var(--text); }
 body {
     font-family: Pretendard, "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
