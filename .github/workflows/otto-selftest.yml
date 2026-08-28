@@ -1,0 +1,55 @@
+# otto-selftest — 공통 부품이 살아 있는지 손으로 눌러보는 자리
+#
+# 예약 실행이 없습니다. Actions 탭에서 사람이 누를 때만 돕니다.
+#
+# **왜 두는가**: otto-watch 와 otto-notify 는 남의 저장소에서 쓰입니다. 거기서 처음
+# 고장을 만나면 "내 코드가 문제인가, 공통 부품이 문제인가"를 못 가립니다.
+# 여기서 먼저 눌러보면 그 갈림이 없어집니다.
+#
+# 쓰기 전에 이 저장소 Settings > Secrets and variables > Actions 에
+# OTTO_INGEST_SECRET 을 넣어야 합니다.
+
+name: otto-selftest
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 무엇을 시험할지
+        required: true
+        default: notify
+        type: choice
+        options:
+          - notify        # 알림 한 건이 폰까지 가는지
+          - fail          # 일부러 실패시켜 '실패 알림'이 오는지
+
+jobs:
+  # 알림 하나 보내보기 — otto-notify 만 시험합니다.
+  notify:
+    if: inputs.mode == 'notify'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./notify
+        with:
+          secret: ${{ secrets.OTTO_INGEST_SECRET }}
+          project: Otto
+          level: info
+          # 실행 번호를 넣습니다 — 누를 때마다 와야 시험이 됩니다.
+          key: selftest-${{ github.run_id }}
+          title: 공통 부품 시험
+          body: otto-notify 가 폰까지 닿았습니다.
+
+  # 일부러 실패 — otto-watch 의 실패 알림이 오는지 봅니다.
+  # 이 작업은 **빨간 X 로 끝나는 것이 정상**입니다.
+  fail:
+    if: inputs.mode == 'fail'
+    uses: ./.github/workflows/otto-watch.yml
+    with:
+      project: Otto
+      runtime: none
+      run: |
+        echo "여기까지는 정상입니다."
+        exit 1
+    secrets:
+      ingest_secret: ${{ secrets.OTTO_INGEST_SECRET }}
