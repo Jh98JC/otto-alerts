@@ -222,7 +222,6 @@ async function sendFcm(row: Record<string, unknown>): Promise<number> {
         return 0; // 인증이 죽어도 웹푸시 길은 이미 나갔습니다.
     }
 
-    const title = row.project ? `[${row.project}] ${row.title}` : String(row.title);
     let sent = 0;
 
     await Promise.all(tokens.map(async (t) => {
@@ -236,10 +235,17 @@ async function sendFcm(row: Record<string, unknown>): Promise<number> {
                         message: {
                             token: t.token,
                             android: { priority: "HIGH" },
-                            notification: { title, body: String(row.body ?? "") },
-                            // data 값은 FCM 규약상 전부 문자열이어야 합니다.
+                            // notification 필드를 일부러 안 씁니다(2026-09-01, data-only 전환).
+                            // 있으면 앱이 뒤에 있을 때 시스템이 직접 그려버려, 앱의 알림바
+                            // 그룹화(프로젝트별 묶음·[프로젝트명] 접두)가 못 돕니다.
+                            // data-only 는 뒤에서도 앱(OttoMessagingService)을 깨웁니다.
+                            // 칸 이름은 앱과의 계약입니다(클라우드-알림-계약.md 「Otto 계열
+                            // 내부 규약」) — 한쪽만 바꾸지 말 것. 값은 FCM 규약상 전부 문자열.
                             data: {
                                 key: String(row.key),
+                                title: String(row.title),          // 접두 없이 — 접두는 앱이 붙입니다
+                                body: String(row.body ?? ""),
+                                project: String(row.project ?? ""),
                                 level: String(row.level),
                                 action: String(row.action ?? ""),
                             },
