@@ -22,6 +22,10 @@ on:
         options:
           - notify        # 알림 한 건이 폰까지 가는지
           - fail          # 일부러 실패시켜 '실패 알림'이 오는지
+      image:
+        description: 사진 주소(선택). 넣으면 알림에 썸네일·큰 사진이 붙는지 같이 봅니다.
+        required: false
+        default: ""
 
 jobs:
   # 알림 하나 보내보기 — otto-notify 만 시험합니다.
@@ -39,6 +43,8 @@ jobs:
           key: selftest-${{ github.run_id }}
           title: 공통 부품 시험
           body: otto-notify 가 폰까지 닿았습니다.
+          # 비우면 사진 없이 갑니다 - 그때는 지금까지와 똑같은 알림입니다.
+          image: ${{ inputs.image }}
 
   # 일부러 실패 — otto-watch 의 실패 알림이 오는지 봅니다.
   # 이 작업은 **빨간 X 로 끝나는 것이 정상**입니다.

@@ -18,6 +18,7 @@ create table if not exists public.alerts (
     title      text        not null,
     body       text,
     action     text,
+    image      text,
     source     text        not null default '',
     read_at    timestamptz,
     created_at timestamptz not null default now(),
@@ -25,6 +26,10 @@ create table if not exists public.alerts (
     constraint alerts_level_check check (level in ('info', 'warn', 'error')),
     constraint alerts_title_check check (length(btrim(title)) > 0)
 );
+
+-- 이미 만들어진 표에는 위 create 가 칸을 안 늘립니다. 그래서 따로 한 줄 더 둡니다
+-- (2026-09-02, 알림 사진). 두 번 실행해도 안전합니다.
+alter table public.alerts add column if not exists image text;
 
 create index if not exists alerts_at_idx on public.alerts (at desc);
 
@@ -89,6 +94,7 @@ begin
     new.title      := old.title;
     new.body       := old.body;
     new.action     := old.action;
+    new.image      := old.image;
     new.source     := old.source;
     new.created_at := old.created_at;
     return new;

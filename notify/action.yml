@@ -55,6 +55,13 @@ inputs:
     description: 폰에서 열 주소. http(s) 일 때만 링크가 됩니다.
     required: false
     default: ""
+  image:
+    description: >
+      알림에 붙일 사진의 주소(http(s)). 폰 알림에 썸네일로, 앱 목록에도 같이 뜹니다.
+      비우면 사진 없이 갑니다 — 대부분의 알림은 비웁니다.
+      원본이 내려가면 사진도 사라지니, 오래 남아야 하면 안정적인 주소를 쓰세요.
+    required: false
+    default: ""
   url:
     description: ingest 주소. 옮길 일이 없으면 그대로 두세요.
     required: false
@@ -81,6 +88,7 @@ runs:
         OTTO_LEVEL: ${{ inputs.level }}
         OTTO_BODY: ${{ inputs.body }}
         OTTO_ACTION: ${{ inputs.action }}
+        OTTO_IMAGE: ${{ inputs.image }}
       run: |
         set -euo pipefail
 
@@ -97,12 +105,14 @@ runs:
           --arg level   "${OTTO_LEVEL}" \
           --arg body    "${OTTO_BODY}" \
           --arg action  "${OTTO_ACTION}" \
+          --arg image   "${OTTO_IMAGE}" \
           --arg ts      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
           '{title:$title, level:$level, ts:$ts, source:"github-actions"}
            + (if $key     == "" then {} else {key:$key}         end)
            + (if $project == "" then {} else {project:$project} end)
            + (if $body    == "" then {} else {body:$body}       end)
-           + (if $action  == "" then {} else {action:$action}   end)')
+           + (if $action  == "" then {} else {action:$action}   end)
+           + (if $image   == "" then {} else {image:$image}     end)')
 
         # -sS 는 조용하되 오류는 보이게. 본문과 상태코드를 나눠 받습니다.
         response=$(curl -sS -X POST "${OTTO_URL}" \

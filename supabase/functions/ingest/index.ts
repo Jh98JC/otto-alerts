@@ -8,6 +8,14 @@
 //
 // 같은 `key` 는 두 번 안 들어갑니다. 그래서 부르는 쪽이 "이미 올렸나"를 기억할 필요가 없고,
 // 그냥 다시 불러도 조용히 넘어갑니다(푸시도 다시 안 갑니다).
+//
+// ── 고친 뒤에는 배포해야 돕니다 ──
+// 이 PC 에는 supabase CLI 가 없습니다(2026-09-01·09-02 두 번 확인). 설치하지 말고
+// **대시보드로** 하세요 — 그게 여태 해온 길입니다.
+//   supabase.com → Otto-alerts 프로젝트 → 왼쪽 Edge Functions → ingest
+//   → 코드 전부 지우고 이 파일 전체를 붙여넣기 → Deploy
+// CLI 를 쓰고 싶으면 설치 없이 npx 로도 됩니다:
+//   npx supabase functions deploy ingest --project-ref eszatvknlmwedndzkrjs
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3";
@@ -90,6 +98,7 @@ Deno.serve(async (req) => {
         title,
         body: str(payload.body, 2000),
         action: str(payload.action, 1000),
+        image: str(payload.image, 1000),
         source: str(payload.source, 100) ?? "",
     };
 
@@ -248,6 +257,7 @@ async function sendFcm(row: Record<string, unknown>): Promise<number> {
                                 project: String(row.project ?? ""),
                                 level: String(row.level),
                                 action: String(row.action ?? ""),
+                                image: String(row.image ?? ""),   // 빈 문자열이면 앱이 사진 없이 그립니다
                             },
                         },
                     }),
