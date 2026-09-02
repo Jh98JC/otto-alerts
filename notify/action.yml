@@ -11,6 +11,17 @@
 #
 # **주소와 헤더 규약이 여기 한 곳에만 있습니다.** 규약이 바뀌면 이 파일만 고치면
 # 모든 프로젝트가 따라옵니다 — 프로젝트마다 붙여넣게 두면 그때부터 못 고칩니다.
+#
+# ── 이 파일이 원본입니다. 지금 쓰는 곳 (2026-09-02 기준) ──
+#   Jh98JC/otto-alerts  .github/workflows/otto-watch.yml   「실패 알림」 (uses: ./.otto/notify)
+#     → otto-watch 를 쓰는 프로젝트는 하나도 빠짐없이 여기를 탑니다.
+#   Jh98JC/otto-alerts  .github/workflows/otto-selftest.yml  notify 모드 (uses: ./notify)
+#   프로젝트가 직접 부르는 길 — uses: Jh98JC/otto-alerts/notify@main
+#     클라우드-알림-계약.md 「② 워크플로 안에서」가 안내하는 길입니다.
+#     실제로 이 길을 쓰는 저장소가 있는지는 2026-09-02 에 확인하지 못했습니다.
+# **고치면 쓰는 곳이 같이 바뀝니다.** 늘거나 줄면 이 목록도 같이 고치세요 —
+# 목록이 있어야 다음 사람이 고치기 전에 셀 수 있습니다.
+# 사본을 만들어 다른 저장소에서 고치지 마세요. 고칠 곳은 여기 하나입니다.
 
 name: otto-notify
 description: Otto 알림 하나를 폰으로 보냅니다.
