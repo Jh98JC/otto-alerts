@@ -10,6 +10,18 @@
 #
 # cron 은 여기 못 둡니다 — 재사용 워크플로에는 schedule 이 안 먹습니다.
 # 간격은 프로젝트마다 다른 값이기도 해서, 부르는 쪽에 둡니다.
+#
+# ── 이 파일이 원본입니다. 지금 쓰는 곳은 둘입니다 (2026-09-02 기준) ──
+#   Jh98JC/-          .github/workflows/watch.yml       (특가알림)
+#   Jh98JC/otto-alerts .github/workflows/otto-selftest.yml (fail 모드)
+# **고치면 둘이 같이 바뀝니다.** 늘리거나 줄일 때 이 목록도 같이 고치세요 —
+# 목록이 있어야 다음 사람이 고치기 전에 셀 수 있습니다.
+#
+# ── 남은 것 ──
+#   특가알림(Jh98JC/-) watch.yml 에 넣어둔 `install: pip install -r requirements.txt`
+#   한 줄은 아래 '의존성' 버그를 피하려던 우회입니다(2026-09-02에 넣음).
+#   그 버그를 고쳤으니 **그 한 줄은 걷어내야 합니다.** 안 걷으면 "비우면 알아서 합니다"와
+#   실제가 계속 어긋난 채 남습니다.
 
 name: otto-watch
 
@@ -82,12 +94,22 @@ jobs:
         with:
           node-version: ${{ inputs.version != '' && inputs.version || '20' }}
 
+      # install 은 env 로 받습니다. 두 가지 이유가 있고 둘 다 실제로 물렸습니다.
+      #
+      # 하나 — ${{ }} 를 스크립트 안에 직접 펼치면, install 이 비었을 때 then 다음이
+      # 통째로 사라져 elif 가 바로 옵니다. bash 가 그 자리에서 문법 오류를 냅니다
+      # (exit 2). 즉 **install 을 안 넘기는 모든 프로젝트가 이 워크플로에서 못 돌았습니다**
+      # — "비우면 알아서 합니다"라고 적어둔 바로 그 길이 막혀 있었습니다(2026-09-02 확인).
+      #
+      # 둘 — 펼쳐 넣으면 입력값이 그대로 셸 코드가 됩니다. 공개 저장소라 더 그렇습니다.
       - name: 의존성
         shell: bash
+        env:
+          INSTALL_CMD: ${{ inputs.install }}
         run: |
           set -euo pipefail
-          if [ -n "${{ inputs.install }}" ]; then
-            ${{ inputs.install }}
+          if [ -n "$INSTALL_CMD" ]; then
+            eval "$INSTALL_CMD"
           elif [ -f requirements.txt ]; then
             pip install -r requirements.txt
           elif [ -f package-lock.json ]; then
