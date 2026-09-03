@@ -1,0 +1,11 @@
+# 배포 스크립트가 남기는 로그입니다. PC 마다 내용이 달라 저장소에 넣지 않습니다.
+deploy-ingest.log
+
+# supabase CLI 가 만드는 자리 (linked-project 는 이미 들어와 있어 그대로 둡니다)
+supabase/.branches/
+supabase/.temp/gotrue-version
+supabase/.temp/pooler-url
+supabase/.temp/postgres-version
+supabase/.temp/project-ref
+supabase/.temp/rest-version
+supabase/.temp/storage-version

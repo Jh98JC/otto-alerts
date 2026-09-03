@@ -10,23 +10,24 @@
 // 그냥 다시 불러도 조용히 넘어갑니다(푸시도 다시 안 갑니다).
 //
 // ── 고친 뒤에는 배포해야 돕니다 ──
-// 이 PC 에는 supabase CLI 가 없습니다(2026-09-01·09-02 두 번 확인). 설치하지 말고
-// **대시보드로** 하세요 — 그게 여태 해온 길입니다.
+// **supabase CLI 가 이 PC 에 깔려 있고 로그인돼 있습니다**(2026-09-02, Scoop). 한 줄이면 됩니다:
+//   supabase functions deploy ingest --project-ref eszatvknlmwedndzkrjs
+// 저장소 뿌리의 `deploy-ingest.bat` 를 눌러도 같습니다 — 결과가 `deploy-ingest.log` 에 남습니다.
+//
+// **`--no-verify-jwt` 를 붙이지 마세요.** 이 함수는 JWT 대신 `x-otto-secret` 헤더로 가리고,
+// 부르는 쪽(notify/action.yml)은 Authorization 헤더를 안 보냅니다. 위 명령 그대로 배포해
+// 그 상태가 유지되는 것을 2026-09-02 에 확인했습니다.
+//
+// 대시보드로도 됩니다(CLI 가 막힐 때):
 //   supabase.com → Otto-alerts 프로젝트 → 왼쪽 Edge Functions → ingest
 //   → 코드 전부 지우고 이 파일 전체를 붙여넣기 → Deploy
-// CLI 를 쓰고 싶으면 설치 없이 npx 로도 됩니다:
-//   npx supabase functions deploy ingest --project-ref eszatvknlmwedndzkrjs
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import webpush from "npm:web-push@3";
 
 const SECRET = Deno.env.get("OTTO_INGEST_SECRET") ?? "";
-const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") ?? "";
-const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
-const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:otto@example.com";
 
 // FCM (2026-08-31, Otto 안드로이드 앱). Firebase 서비스 계정 JSON 통째입니다.
-// 없으면 FCM 길만 조용히 닫히고 웹푸시는 그대로 갑니다 — VAPID 와 같은 태도입니다.
+// 없으면 조용히 닫힙니다 — 알림이 안 갈 뿐 표에는 그대로 들어갑니다.
 const FCM_ACCOUNT = (() => {
     try {
         const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
@@ -44,10 +45,6 @@ const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
-
-if (VAPID_PUBLIC && VAPID_PRIVATE) {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
-}
 
 const LEVELS = new Set(["info", "warn", "error"]);
 
@@ -116,53 +113,14 @@ Deno.serve(async (req) => {
         });
     }
 
-    // 두 길로 보냅니다 — 웹푸시(PWA)와 FCM(안드로이드 앱). sent 는 둘의 합이라
-    // "안 보냈다 / 폰이 안 띄운다"를 가르는 눈금 역할은 그대로입니다.
-    const [sentWeb, sentFcm] = await Promise.all([sendPush(row), sendFcm(row)]);
-    const sent = sentWeb + sentFcm;
+    // 보내는 길은 FCM(안드로이드 앱) 하나입니다. sent 는
+    // "안 보냈다 / 폰이 안 띄운다"를 가르는 눈금 역할을 그대로 합니다.
+    const sent = await sendFcm(row);
 
-    return new Response(JSON.stringify({ ok: true, inserted: true, sent, sentWeb, sentFcm }), {
+    return new Response(JSON.stringify({ ok: true, inserted: true, sent }), {
         headers: { "content-type": "application/json" },
     });
 });
-
-/// 구독된 기기 전부에 보냅니다. 하나가 실패해도 나머지는 갑니다 —
-/// 410(사라짐)·404 는 죽은 구독이라 그 자리에서 지웁니다.
-async function sendPush(row: Record<string, unknown>): Promise<number> {
-    if (!VAPID_PUBLIC || !VAPID_PRIVATE) return 0;
-
-    const { data: subs } = await supabase
-        .from("push_subscriptions")
-        .select("id, endpoint, p256dh, auth");
-
-    if (!subs || subs.length === 0) return 0;
-
-    const payload = JSON.stringify({
-        title: row.project ? `[${row.project}] ${row.title}` : row.title,
-        body: row.body ?? "",
-        level: row.level,
-        key: row.key,
-    });
-
-    let sent = 0;
-
-    await Promise.all(subs.map(async (s) => {
-        try {
-            await webpush.sendNotification(
-                { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-                payload,
-            );
-            sent++;
-        } catch (e) {
-            const status = (e as { statusCode?: number }).statusCode;
-            if (status === 404 || status === 410) {
-                await supabase.from("push_subscriptions").delete().eq("id", s.id);
-            }
-        }
-    }));
-
-    return sent;
-}
 
 // ============================================================
 // FCM (안드로이드 앱 길)
@@ -228,7 +186,7 @@ async function sendFcm(row: Record<string, unknown>): Promise<number> {
     try {
         access = await fcmAccessToken();
     } catch {
-        return 0; // 인증이 죽어도 웹푸시 길은 이미 나갔습니다.
+        return 0; // 인증이 죽어도 표에는 이미 들어갔습니다 — 알림만 못 갑니다.
     }
 
     let sent = 0;
